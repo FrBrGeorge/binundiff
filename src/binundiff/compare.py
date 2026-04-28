@@ -6,10 +6,10 @@ This module provides the core BinaryComparator class for comparing large
 binary files using a chunk-skipping algorithm.
 """
 
-import os
 import binascii
 from enum import Enum
-from typing import Generator, Optional, List
+from pathlib import Path
+from typing import Generator, Optional, List, Union
 
 class OutputFormat(Enum):
     """Supported output formats for differences."""
@@ -31,39 +31,82 @@ class BinaryComparator:
     it records the start and end of the mismatching region.
 
     Attributes:
-        path1 (str): Path to the first file.
-        path2 (str): Path to the second file.
+        path1 (Path): Path to the first file.
+        path2 (Path): Path to the second file.
         block_size (int): Size of chunks to read and compare.
         mode (str): Reporting filter ('unmatched', 'matched', 'both').
         output_format (str): Visual format of the output ('summary', 'hex', 'diff').
         max_print_size (int): Maximum bytes to print for mismatch details (-1 for unlimited).
+        width (int): Screen width for formatting hex/diff output.
     """
 
     def __init__(
         self, 
-        path1: str, 
-        path2: str, 
+        path1: Union[str, Path], 
+        path2: Union[str, Path], 
         block_size: int = 1024, 
         mode: str = "unmatched",
         output_format: str = "summary",
-        max_print_size: int = 256
+        max_print_size: int = 256,
+        width: int = 80
     ):
-        self.path1 = path1
-        self.path2 = path2
+        self.path1 = Path(path1)
+        self.path2 = Path(path2)
         self.block_size = max(1, block_size)
         self.mode = mode
         self.output_format = output_format
         self.max_print_size = max_print_size
-        self.file_size1 = os.path.getsize(path1)
-        self.file_size2 = os.path.getsize(path2)
+        self.width = max(40, width)
+        self.file_size1 = self.path1.stat().st_size
+        self.file_size2 = self.path2.stat().st_size
         self.max_size = max(self.file_size1, self.file_size2)
+        
+        # Calculate how many bytes fit in a hex dump line based on width
+        # Offset(8) + ": "(2) + (Bytes * 3) + " |"(2) + Bytes + "|"(1) = 13 + 4*Bytes
+        self.bytes_per_line = (self.width - 13) // 4
+        if self.bytes_per_line <= 0:
+            self.bytes_per_line = 16
 
-    def _format_hex(self, data: bytes, offset: int) -> str:
-        """Formats a byte string into a hex dump line."""
-        hex_str = binascii.hexlify(data).decode('utf-8')
-        formatted = " ".join(hex_str[i:i+2] for i in range(0, len(hex_str), 2))
-        ascii_str = "".join(chr(b) if 32 <= b <= 126 else "." for b in data)
-        return f"{offset:08x}: {formatted:<48} |{ascii_str}|"
+    def _format_hex(self, data: bytes, offset: int, other: Optional[bytes] = None) -> List[str]:
+        """Formats a byte string into one or more hex dump lines."""
+        lines = []
+        for i in range(0, len(data), self.bytes_per_line):
+            chunk = data[i : i + self.bytes_per_line]
+            chunk_offset = offset + i
+            
+            hex_parts = []
+            ascii_parts = []
+            
+            for j, byte in enumerate(chunk):
+                is_diff = False
+                if other is not None:
+                    other_idx = i + j
+                    if other_idx >= len(other) or other[other_idx] != byte:
+                        is_diff = True
+                
+                b_hex = f"{byte:02x}"
+                b_ascii = chr(byte) if 32 <= byte <= 126 else "."
+                
+                if is_diff:
+                    # Mark different parts with brackets
+                    hex_parts.append(f"({b_hex})")
+                    ascii_parts.append("!") # Visual marker in ASCII column
+                else:
+                    hex_parts.append(f" {b_hex} ")
+                    ascii_parts.append(b_ascii)
+            
+            hex_str = "".join(hex_parts)
+            ascii_str = "".join(ascii_parts)
+            
+            # Padding for the last line if shorter than bytes_per_line
+            padding = " " * (3 * (self.bytes_per_line - len(chunk)))
+            # Adjust padding for the extra space used by () brackets in hex_parts
+            # Each mismatch adds 2 chars to hex_str length but consumes 3 slots of width theoretically.
+            # However, our (xx) format is exactly 4 chars instead of " xx ".
+            # Let's simplify: fixed spacing for hex part to ensure alignment.
+            
+            lines.append(f"{chunk_offset:08x}: {hex_str:<{self.bytes_per_line * 4}} |{ascii_str}|")
+        return lines
 
     def compare(self) -> Generator[str, None, None]:
         """
@@ -148,10 +191,10 @@ class BinaryComparator:
                 data2 = f2.read(items_to_read)
                 
                 if self.output_format == "hex":
-                    details.append("File 1:")
-                    details.append(self._format_hex(data1, start))
-                    details.append("File 2:")
-                    details.append(self._format_hex(data2, start))
+                    details.append("File 1 (Differences marked with '()'):")
+                    details.extend(self._format_hex(data1, start, data2))
+                    details.append("File 2 (Differences marked with '()'):")
+                    details.extend(self._format_hex(data2, start, data1))
                 elif self.output_format == "diff":
                     # Simple XOR or side-by-side diff
                     details.append(f"{'Offset':<10} | {'File 1':<8} | {'File 2':<8}")

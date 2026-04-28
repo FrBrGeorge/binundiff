@@ -1,6 +1,6 @@
 import argparse
 import sys
-import os
+from pathlib import Path
 from binundiff.compare import BinaryComparator, OutputFormat
 
 def main():
@@ -34,6 +34,12 @@ def main():
         help="Maximum bytes to print for differences (-1 for unlimited, default: 256)"
     )
     parser.add_argument(
+        "-w", "--width",
+        type=int,
+        default=80,
+        help="Screen width for output formatting (default: 80)"
+    )
+    parser.add_argument(
         "-v", "--verbose",
         action="store_true",
         help="Enable verbose output"
@@ -41,20 +47,24 @@ def main():
 
     args = parser.parse_args()
 
-    if not os.path.exists(args.file1):
-        print(f"Error: {args.file1} does not exist.")
+    f1 = Path(args.file1)
+    f2 = Path(args.file2)
+
+    if not f1.exists():
+        print(f"Error: {f1} does not exist.")
         sys.exit(1)
-    if not os.path.exists(args.file2):
-        print(f"Error: {args.file2} does not exist.")
+    if not f2.exists():
+        print(f"Error: {f2} does not exist.")
         sys.exit(1)
 
     comparator = BinaryComparator(
-        args.file1, 
-        args.file2, 
+        f1, 
+        f2, 
         block_size=args.block_size,
         mode=args.mode,
         output_format=args.format,
-        max_print_size=args.max_print_size
+        max_print_size=args.max_print_size,
+        width=args.width
     )
 
     try:

@@ -1,6 +1,6 @@
 import unittest
-import os
 import tempfile
+from pathlib import Path
 from binundiff.compare import BinaryComparator, BlockType
 
 class TestBinaryComparator(unittest.TestCase):
@@ -9,8 +9,8 @@ class TestBinaryComparator(unittest.TestCase):
         self.tmp2 = tempfile.NamedTemporaryFile(delete=False)
 
     def tearDown(self):
-        os.unlink(self.tmp1.name)
-        os.unlink(self.tmp2.name)
+        Path(self.tmp1.name).unlink(missing_ok=True)
+        Path(self.tmp2.name).unlink(missing_ok=True)
 
     def test_identical_files(self):
         data = b"Hello World" * 100

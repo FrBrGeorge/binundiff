@@ -16,7 +16,8 @@ classifiers = [
     "Operating System :: OS Independent",
     "Topic :: Utilities",
 ]
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 
 [project.scripts]
 binundiff = "binundiff.__main__:main"

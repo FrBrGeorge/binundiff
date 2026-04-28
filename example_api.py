@@ -1,5 +1,5 @@
-import os
 import tempfile
+from pathlib import Path
 from binundiff import BinaryComparator
 
 def example_usage():
@@ -20,8 +20,8 @@ def example_usage():
         f1.write(b"END" * 5)
         f2.write(b"END" * 5)
         
-        path1 = f1.name
-        path2 = f2.name
+        path1 = Path(f1.name)
+        path2 = Path(f2.name)
 
     try:
         print(f"Comparing {path1} and {path2}...")
@@ -34,8 +34,8 @@ def example_usage():
             
     finally:
         # Cleanup
-        os.unlink(path1)
-        os.unlink(path2)
+        path1.unlink(missing_ok=True)
+        path2.unlink(missing_ok=True)
 
 if __name__ == "__main__":
     example_usage()
